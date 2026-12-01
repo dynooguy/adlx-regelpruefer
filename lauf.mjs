@@ -119,7 +119,8 @@ export function formatiereText(funde) {
   return funde
     .map((f) => {
       const ort = f.zeile != null ? `${f.datei}:${f.zeile}` : f.selektor ? `${f.datei} [${f.selektor}]` : f.datei;
-      return `${ort}: ${f.schweregrad} ${f.id}: "${f.fund}"${f.hinweis ? ` - ${f.hinweis}` : ""}`;
+      const text = f.meldung || f.hinweis;
+      return `${ort}: ${f.schweregrad} ${f.id}: "${f.fund}"${text ? ` - ${text}` : ""}`;
     })
     .join("\n");
 }

@@ -1,5 +1,6 @@
 // Kern des Regelprüfers: Regeln laden, Text und Stil aus HTML/CSS/Markdown
 // gewinnen, Regeln anwenden. Keine eigenen Regeln, keine Abhängigkeiten.
+// Seit 0.2.0 auch Regeln mit Zusammenhang (Feld regeln_kontext, Satzlogik).
 
 import { readFileSync } from "node:fs";
 
@@ -112,6 +113,51 @@ export function ladeRegeln(pfad) {
   return normalisiereRegeln(daten);
 }
 
+const KONTEXT_ARTEN = ["nicht_im_satz_mit", "nur_im_zusammenhang"];
+
+function normalisiereKontext(liste, warne) {
+  const regeln = [];
+  if (liste === undefined || liste === null) return regeln;
+  if (!Array.isArray(liste)) {
+    warne("regeln_kontext ist keine Liste und wird ignoriert");
+    return regeln;
+  }
+  for (const r of liste) {
+    if (!r || typeof r.id !== "string" || typeof r.muster !== "string" || typeof r.bedingung !== "string" ||
+        !r.muster || !r.bedingung) {
+      warne(`Kontext-Regel übersprungen: id, muster oder bedingung fehlt (${JSON.stringify(r)})`);
+      continue;
+    }
+    if (!KONTEXT_ARTEN.includes(r.art)) {
+      warne(`Kontext-Regel ${r.id} übersprungen: unbekannte art "${r.art}"`);
+      continue;
+    }
+    if (r.bereich !== undefined && r.bereich !== "text") continue;
+    let rx;
+    let bed;
+    try {
+      const flags = r.gross_klein ? "u" : "iu";
+      rx = new RegExp(unicodeMuster(r.muster), "g" + flags);
+      bed = new RegExp(unicodeMuster(r.bedingung), flags);
+    } catch (e) {
+      warne(`Kontext-Regel ${r.id} übersprungen: ungültiges Muster (${e.message})`);
+      continue;
+    }
+    regeln.push({
+      id: r.id,
+      art: r.art,
+      rx,
+      bed,
+      schweregrad: r.schweregrad === "fehler" ? "fehler" : "warnung",
+      begriff: r.begriff || "",
+      hinweis: r.hinweis || "",
+      ersatz: r.ersatz || "",
+      ausnahmen: Array.isArray(r.ausnahmen) ? r.ausnahmen.map(String) : [],
+    });
+  }
+  return regeln;
+}
+
 /** Prüft das Austauschformat (Version 1) und übersetzt Muster in RegExp. Ungültige Regeln werden gemeldet und übersprungen. */
 export function normalisiereRegeln(daten, warne = (t) => process.stderr.write(t + "\n")) {
   if (!daten || typeof daten !== "object" || daten.version !== 1 || !Array.isArray(daten.regeln)) {
@@ -151,7 +197,7 @@ export function normalisiereRegeln(daten, warne = (t) => process.stderr.write(t 
       ausnahmen: Array.isArray(r.ausnahmen) ? r.ausnahmen.map(String) : [],
     });
   }
-  return { ausnahmen, regeln };
+  return { ausnahmen, regeln, regelnKontext: normalisiereKontext(daten.regeln_kontext, warne) };
 }
 
 // ------------------------------------------------------------ Extraktion
@@ -323,10 +369,97 @@ function fundOk(regel, fund) {
   return regel.ausnahmen.includes(fund.trim());
 }
 
-function wendeTextAn(datei, text, rohText, regeln, ausnahmen, istHtml) {
+// ----------------------------------------------------- Sätze und Zusammenhang
+// Dieselbe Logik wie pruefregeln.py (saetze, kontext_funde); gemeinsame
+// Testfälle: test/kontext-faelle.json.
+
+// Satzende: . ! ? (auch mehrfach), danach evtl. schließende Anführung/Klammer
+// und Leerraum. Gearbeitet wird je Zeile.
+const SATZENDE = /([.!?]+)(["'“”„»«’)\]]*)([ \t\u00a0]+)/g;
+const KETTE = /[^\s(\[«»"„“”'’]*$/;
+// Abkürzungen ohne Punkte, klein. Einzelne Buchstaben (z. B., d. h., u. a.) und
+// Ordnungszahlen bis zwei Stellen (am 3. Mai) trennen ohnehin nicht.
+const ABKUERZUNGEN = new Set([
+  "ca", "bzw", "usw", "etc", "ggf", "inkl", "exkl", "zzgl", "max", "min", "nr",
+  "abs", "art", "mio", "mrd", "vgl", "evtl", "ff", "sog", "dr", "prof", "str",
+  "tel", "bspw", "bsp", "betr", "geb", "ges", "tsd", "ua", "zb", "dh", "idr",
+  "uvm", "oä", "zt", "vs",
+]);
+const ORDNUNG = /^[0-9]{1,2}(?:\.[0-9]{1,2})?$/;
+
+// Ein geprüfter Satz ist höchstens MAX_SATZ Zeichen lang; längere Sätze (und Zeilen
+// ohne Satzende) werden in Stücken geprüft, damit kein Muster beliebig lange läuft
+// (ReDoS). Geschnitten wird am letzten Leerzeichen im Fenster, sonst hart.
+const MAX_SATZ = 2000;
+const VOR = 40; // so viel Text vor dem Punkt genügt für Abkürzung, Buchstabe, Ordnungszahl
+
+function inStuecken(satz) {
+  const stuecke = [];
+  while (satz.length > MAX_SATZ) {
+    const i = satz.lastIndexOf(" ", MAX_SATZ - 1);
+    const schnitt = i > 0 ? i : MAX_SATZ;
+    stuecke.push(satz.slice(0, schnitt).trim());
+    satz = satz.slice(schnitt).trim();
+  }
+  stuecke.push(satz);
+  return stuecke.filter((s) => s);
+}
+
+function keinSatzende(vor, zeichen, danach) {
+  if (zeichen.replace(/\./g, "") !== "") return false; // ! oder ? beendet immer
+  if (/^\p{Ll}/u.test(danach)) return true; // "bzw. die", "ca. vier"
+  const kette = KETTE.exec(vor)[0].toLowerCase();
+  const punktlos = kette.replaceAll(".", "");
+  if (/^\p{L}$/u.test(punktlos)) return true; // z. B., d. h., u. a.
+  if (ABKUERZUNGEN.has(punktlos)) return true;
+  return ORDNUNG.test(kette);
+}
+
+/** Zerlegt eine Zeile in Sätze (getrimmt, ohne leere). */
+export function saetze(text) {
+  const teile = [];
+  let start = 0;
+  for (const m of text.matchAll(SATZENDE)) {
+    const ende = m.index + m[0].length;
+    if (ende >= text.length) break;
+    if (keinSatzende(text.slice(Math.max(start, m.index - VOR), m.index), m[1], text.slice(ende, ende + 2))) continue;
+    teile.push(text.slice(start, m.index + m[1].length + m[2].length));
+    start = ende;
+  }
+  teile.push(text.slice(start));
+  return teile.map((t) => t.trim()).filter((t) => t).flatMap(inStuecken);
+}
+
+/** Meldungstext: Begriff, Hinweis und, wenn gesetzt, die Ersatzaussage. */
+export function kontextMeldung(regel, bedingungFund = null) {
+  let text = `${regel.begriff || regel.id}: ${regel.hinweis}`.trimEnd();
+  if (bedingungFund) text += ` (im selben Satz: ${bedingungFund})`;
+  if (regel.ersatz) text += ` Belegbar wäre: ${regel.ersatz}`;
+  return text;
+}
+
+/**
+ * Treffer einer Kontext-Regel in einer Zeile: [{ fund, satz, bedingung_fund }].
+ * nicht_im_satz_mit: Fund und Bedingung im selben Satz. nur_im_zusammenhang:
+ * Fund ohne Bedingung im selben Satz. Funde aus `ausnahmen` zählen nicht.
+ */
+export function kontextFunde(text, regel) {
+  const treffer = [];
+  for (const satz of saetze(text)) {
+    const funde = [...satz.matchAll(regel.rx)].map((m) => m[0]).filter((f) => f !== "" && !fundOk(regel, f));
+    if (!funde.length) continue;
+    const b = regel.bed.exec(satz);
+    if ((regel.art === "nicht_im_satz_mit") === (b !== null)) {
+      for (const fund of funde) treffer.push({ fund, satz, bedingung_fund: b ? b[0] : null });
+    }
+  }
+  return treffer;
+}
+
+function wendeTextAn(datei, text, rohText, regeln, ausnahmen, istHtml, regelnKontext = []) {
   const funde = [];
   const textRegeln = regeln.filter((r) => r.bereich === "text");
-  if (!textRegeln.length) return funde;
+  if (!textRegeln.length && !regelnKontext.length) return funde;
   const marker = ausnahmeZeilen(rohText, ausnahmen);
   const zitat = !istHtml && ausnahmen.zitat_direktive ? zitatZeilen(text) : new Set();
   text.split("\n").forEach((zeile, i) => {
@@ -337,6 +470,17 @@ function wendeTextAn(datei, text, rohText, regeln, ausnahmen, istHtml) {
       for (const m of zeile.matchAll(r.rx)) {
         if (m[0] === "" || fundOk(r, m[0])) continue;
         funde.push(neuerFund(datei, nr, null, r, m[0]));
+      }
+    }
+    for (const r of regelnKontext) {
+      for (const t of kontextFunde(zeile, r)) {
+        funde.push({
+          ...neuerFund(datei, nr, null, r, t.fund),
+          art: r.art,
+          ersatz: r.ersatz,
+          bedingung_fund: t.bedingung_fund,
+          meldung: kontextMeldung(r, t.bedingung_fund),
+        });
       }
     }
   });
@@ -373,7 +517,7 @@ function neuerFund(datei, zeile, selektor, regel, fund) {
 }
 
 /** Prüft den Inhalt einer Datei; Art richtet sich nach der Endung. */
-export function pruefeInhalt(datei, inhalt, { regeln, ausnahmen }) {
+export function pruefeInhalt(datei, inhalt, { regeln, ausnahmen, regelnKontext = [] }) {
   const endung = (datei.match(/\.([^./\\]+)$/)?.[1] || "").toLowerCase();
   if (endung === "css") {
     const mini = inhalt.trim().split("\n").length <= 1;
@@ -392,10 +536,10 @@ export function pruefeInhalt(datei, inhalt, { regeln, ausnahmen }) {
       );
     }
     return [
-      ...wendeTextAn(datei, text, inhalt, regeln, ausnahmen, true),
+      ...wendeTextAn(datei, text, inhalt, regeln, ausnahmen, true, regelnKontext),
       ...wendeStilAn(datei, dekl, inhalt, regeln, ausnahmen, false),
     ].sort((a, b) => (a.zeile ?? 0) - (b.zeile ?? 0));
   }
   // Markdown, Text und alles Übrige: zeilenweise als Text.
-  return wendeTextAn(datei, inhalt, inhalt, regeln, ausnahmen, false);
+  return wendeTextAn(datei, inhalt, inhalt, regeln, ausnahmen, false, regelnKontext);
 }

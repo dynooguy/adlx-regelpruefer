@@ -102,6 +102,43 @@ Globaler Block `ausnahmen`:
 Ein ungültiges `muster` überspringt nur diese Regel, mit einer Zeile auf stderr.
 Regeln mit unbekanntem `bereich` werden ebenfalls übersprungen.
 
+## Regeln mit Zusammenhang (seit 0.2.0)
+
+Neben `regeln` liest der Prüfer das optionale Feld `regeln_kontext`. Ein
+Prüfer 0.1.x kennt es nicht und ignoriert es, `regeln` bleibt unverändert.
+Fehlt das Feld, verhält sich 0.2.0 wie 0.1.x.
+
+```json
+{"id": "umwelt-klimafreundlich", "fakt": "marketing.umweltaussagen_empco",
+ "art": "nur_im_zusammenhang", "bereich": "text",
+ "muster": "klimafreundlich", "bedingung": "^(?=.*DGNB)(?=.*Gebäude)",
+ "gross_klein": false, "schweregrad": "warnung", "begriff": "klimafreundlich",
+ "hinweis": "Nur mit Siegel und Gebäudebezug.",
+ "ersatz": "Das Gebäude entspricht den Anforderungen KfW-Effizienzhaus 40 (EH 40).",
+ "ausnahmen": []}
+```
+
+- `art`: `nicht_im_satz_mit` (Fund und `bedingung` im selben Satz ergeben einen
+  Treffer) oder `nur_im_zusammenhang` (Fund ohne `bedingung` im selben Satz
+  ergibt einen Treffer). Andere Arten werden übersprungen.
+- `muster` und `bedingung`: reguläre Ausdrücke wie bei `regeln`; beide sind Pflicht.
+- `ersatz`: belegbare Aussage, die der Fund nennt (optional).
+- Die Felder `abgeleitet` und `aktiv` wertet der Prüfer nicht aus.
+
+Sätze: gesucht wird je Zeile. Ein Satz endet an `.`, `!` oder `?` mit
+folgendem Leerzeichen. Kein Satzende ist ein Punkt vor einem Kleinbuchstaben,
+nach einem einzelnen Buchstaben (z. B., d. h., u. a.), nach einer Ordnungszahl
+bis zwei Stellen (am 3. Mai), nach bekannten Abkürzungen (ca., bzw., usw., Nr.,
+Mio. und weitere, Liste in `pruefer.mjs`). Ein Satz über einen Zeilenumbruch
+hinweg wird nicht zusammengefügt. `ausnahmen`, `ok_marker`, Guillemets und
+Zitat-Direktive gelten wie bei `regeln`.
+
+Funde dieser Regeln tragen zusätzlich `art`, `ersatz`, `bedingung_fund` (bei
+`nicht_im_satz_mit` der Text der Bedingung, sonst `null`) und `meldung` (Begriff,
+Hinweis, Ersatzaussage). Die Textausgabe zeigt die `meldung`. Die Satzlogik und
+die Treffer sind in `test/kontext-faelle.json` beschrieben; dieselben Fälle
+prüft das Arbeitsrepo in Python.
+
 ## Dialekt der Muster
 
 Die Muster sollen in Python-`re` und in JavaScript dasselbe bedeuten. Verwende
@@ -121,6 +158,16 @@ Textformat: `datei:zeile: schweregrad id: "fund" - hinweis`. JSON: Liste von
 Objekten mit `datei`, `zeile`, `selektor`, `id`, `fund`, `schweregrad`,
 `hinweis` (`zeile` ist bei minifiziertem CSS `null`, `selektor` nur bei Stil-Funden gesetzt).
 
+## Änderungen
+
+- 0.2.0: Regeln mit Zusammenhang (`regeln_kontext`, Arten `nicht_im_satz_mit`
+  und `nur_im_zusammenhang`), Funde mit `art`, `ersatz`, `bedingung_fund`,
+  `meldung`. Exportiert werden zusätzlich `saetze`, `kontextFunde` und
+  `kontextMeldung`; `ladeRegeln` liefert `regelnKontext`. Ohne das Feld
+  unverändertes Verhalten.
+- 0.1.1: Pfadfehler mit Exit 2, Unicode-Klassen, CSS-Escapes.
+- 0.1.0: erste Fassung.
+
 ## Tests
 
 ```
@@ -133,22 +180,22 @@ Der Prüfer liegt im Arbeitsrepo unter `regelpruefer/` und wird nach
 `dynooguy/adlx-regelpruefer` gespiegelt. Verbraucher beziehen ein per
 `npm pack` erzeugtes Tarball als GitHub-Release-Asset (feste Bytes, stabiler
 Integrity-Hash im `package-lock.json`), nicht das von GitHub erzeugte Archiv.
-Ablauf für Version 0.1.1 aus dem Wurzelverzeichnis des Arbeitsrepos, nach dem Merge:
+Ablauf für Version 0.2.0 aus dem Wurzelverzeichnis des Arbeitsrepos, nach dem Merge:
 
 ```
 git subtree split --prefix=regelpruefer -b regelpruefer-split
 git push git@github.com:dynooguy/adlx-regelpruefer.git regelpruefer-split:main
-git tag v0.1.1 regelpruefer-split
-git push git@github.com:dynooguy/adlx-regelpruefer.git v0.1.1
-cd regelpruefer && npm pack          # erzeugt regelpruefer-0.1.1.tgz
-gh release create v0.1.1 regelpruefer-0.1.1.tgz --repo dynooguy/adlx-regelpruefer --title v0.1.1
-git branch -D regelpruefer-split && rm regelpruefer-0.1.1.tgz
+git tag v0.2.0 regelpruefer-split
+git push git@github.com:dynooguy/adlx-regelpruefer.git v0.2.0
+cd regelpruefer && npm pack          # erzeugt regelpruefer-0.2.0.tgz
+gh release create v0.2.0 regelpruefer-0.2.0.tgz --repo dynooguy/adlx-regelpruefer --title v0.2.0
+git branch -D regelpruefer-split && rm regelpruefer-0.2.0.tgz
 ```
 
 Bezugs-URL in der `package.json` des Verbrauchers:
 
 ```
-"regelpruefer": "https://github.com/dynooguy/adlx-regelpruefer/releases/download/v0.1.1/regelpruefer-0.1.1.tgz"
+"regelpruefer": "https://github.com/dynooguy/adlx-regelpruefer/releases/download/v0.2.0/regelpruefer-0.2.0.tgz"
 ```
 
 ## Als Bibliothek

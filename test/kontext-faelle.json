@@ -1,0 +1,276 @@
+{
+  "beschreibung": "Gemeinsame Testfälle für Python (test_pruefregeln_kontext.py) und Node (kontext.test.mjs): Satzgrenzen und Regeln mit Zusammenhang.",
+  "saetze": [
+    {
+      "text": "Das Haus ist neu. Es hat 40 Plätze.",
+      "erwartet": [
+        "Das Haus ist neu.",
+        "Es hat 40 Plätze."
+      ]
+    },
+    {
+      "text": "Das gilt z. B. für Pflegeapartments, d. h. für alle.",
+      "erwartet": [
+        "Das gilt z. B. für Pflegeapartments, d. h. für alle."
+      ]
+    },
+    {
+      "text": "Es kostet ca. 12 Mio. Euro. Danach folgt der Ausbau.",
+      "erwartet": [
+        "Es kostet ca. 12 Mio. Euro.",
+        "Danach folgt der Ausbau."
+      ]
+    },
+    {
+      "text": "Das gilt bzw. die Regel gilt. Sonst nicht.",
+      "erwartet": [
+        "Das gilt bzw. die Regel gilt.",
+        "Sonst nicht."
+      ]
+    },
+    {
+      "text": "Start am 3. Mai im Jahr 1988. Ende offen.",
+      "erwartet": [
+        "Start am 3. Mai im Jahr 1988.",
+        "Ende offen."
+      ]
+    },
+    {
+      "text": "Wirklich? Ja! Aber nur teilweise...",
+      "erwartet": [
+        "Wirklich?",
+        "Ja!",
+        "Aber nur teilweise..."
+      ]
+    },
+    {
+      "text": "Er sagte: „Das passt.“ Dann ging er.",
+      "erwartet": [
+        "Er sagte: „Das passt.“",
+        "Dann ging er."
+      ]
+    },
+    {
+      "text": "Siehe Nr. 5 und Abs. 2 sowie vgl. Anlage. Ende.",
+      "erwartet": [
+        "Siehe Nr. 5 und Abs. 2 sowie vgl. Anlage.",
+        "Ende."
+      ]
+    },
+    {
+      "text": "Ohne Satzzeichen am Ende",
+      "erwartet": [
+        "Ohne Satzzeichen am Ende"
+      ]
+    },
+    {
+      "text": "",
+      "erwartet": []
+    }
+  ],
+  "regeln": {
+    "nsm": {
+      "id": "t-nsm",
+      "art": "nicht_im_satz_mit",
+      "bereich": "text",
+      "muster": "(?<![\\d.,])1988(?![\\d]|[.,]\\d)",
+      "bedingung": "(?<![\\d.,])40(?![\\d]|[.,]\\d)",
+      "gross_klein": false,
+      "schweregrad": "warnung",
+      "begriff": "Gründungsjahr und Plätze",
+      "hinweis": "Beide Angaben gelten, dürfen aber nicht in einem Satz stehen.",
+      "ersatz": "",
+      "ausnahmen": []
+    },
+    "nz": {
+      "id": "t-nz",
+      "art": "nur_im_zusammenhang",
+      "bereich": "text",
+      "muster": "(?<![A-Za-zÄÖÜäöüß])klimafreundlich[a-zäöüß]*(?![A-Za-zÄÖÜäöüß])(?!\\s+Neubau)",
+      "bedingung": "(?=.*(?:DGNB|QNG|EH\\s?40))(?=.*(?:Gebäude|Haus))",
+      "gross_klein": false,
+      "schweregrad": "warnung",
+      "begriff": "klimafreundlich",
+      "hinweis": "Nur mit Siegel und Gebäudebezug.",
+      "ersatz": "Das Gebäude entspricht EH 40.",
+      "ausnahmen": [
+        "Klimafreundliches"
+      ]
+    },
+    "eigenname_klima": {
+      "id": "t-eigen-klima",
+      "art": "nur_im_zusammenhang",
+      "bereich": "text",
+      "muster": "(?<![A-Za-zÄÖÜäöüß])(?!Klimafreundlich[a-zäöüß]*\\s+Neubau(?![A-Za-zÄÖÜäöüß]))[kK][lL][iI][mM][aA][fF][rR][eE][uU][nN][dD][lL][iI][cC][hH][A-Za-zÄÖÜäöüß]*",
+      "bedingung": "^(?=.*(?:[dD][gG][nN][bB]|[qQ][nN][gG]|[eE][hH]\\s?40|[eE][fF][fF][iI][zZ][iI][eE][nN][zZ][hH][aA][uU][sS]\\s?40))(?=.*(?:[gG][eE][bB][äÄ][uU][dD][eE]|[hH][aA][uU][sS]|[hH][äÄ][uU][sS][eE][rR]|[iI][mM][mM][oO][bB][iI][lL][iI][eE]|[nN][eE][uU][bB][aA][uU]|[oO][bB][jJ][eE][kK][tT]|[sS][tT][aA][nN][dD][oO][rR][tT]|[bB][aA][uU][vV][oO][rR][hH][aA][bB][eE][nN]))",
+      "gross_klein": true,
+      "schweregrad": "warnung",
+      "begriff": "klimafreundlich",
+      "hinweis": "„klimafreundlich“ ist eine allgemeine Umweltaussage. Zulässig nur mit Bezug auf das konkrete Gebäude und mit Siegel (DGNB Platin, KfW QNG-Plus Gold, EH 40), nie für exsos als Unternehmen. Eigennamen wie „Nachhaltiges Bauen“ (DGNB) oder das KfW-Programm „Klimafreundlicher Neubau“ bleiben zulässig.",
+      "ersatz": "Das Gebäude entspricht den Anforderungen KfW-Effizienzhaus 40 (EH 40).",
+      "ausnahmen": []
+    },
+    "eigenname_nachhaltig": {
+      "id": "t-eigen-nachhaltig",
+      "art": "nur_im_zusammenhang",
+      "bereich": "text",
+      "muster": "(?<![A-Za-zÄÖÜäöüß])(?!Nachhaltig[a-zäöüß]*\\s+(?:Bauen|Bauens|Gebäude|Gebäudes)(?![A-Za-zÄÖÜäöüß]))[nN][aA][cC][hH][hH][aA][lL][tT][iI][gG][A-Za-zÄÖÜäöüß]*",
+      "bedingung": "^(?=.*(?:[dD][gG][nN][bB]|[qQ][nN][gG]|[eE][hH]\\s?40|[eE][fF][fF][iI][zZ][iI][eE][nN][zZ][hH][aA][uU][sS]\\s?40))(?=.*(?:[gG][eE][bB][äÄ][uU][dD][eE]|[hH][aA][uU][sS]|[hH][äÄ][uU][sS][eE][rR]|[iI][mM][mM][oO][bB][iI][lL][iI][eE]|[nN][eE][uU][bB][aA][uU]|[oO][bB][jJ][eE][kK][tT]|[sS][tT][aA][nN][dD][oO][rR][tT]|[bB][aA][uU][vV][oO][rR][hH][aA][bB][eE][nN]))",
+      "gross_klein": true,
+      "schweregrad": "warnung",
+      "begriff": "nachhaltig",
+      "hinweis": "„nachhaltig“ ist eine allgemeine Umweltaussage. Zulässig nur mit Bezug auf das konkrete Gebäude und mit Siegel (DGNB Platin, KfW QNG-Plus Gold, EH 40), nie für exsos als Unternehmen. Eigennamen wie „Nachhaltiges Bauen“ (DGNB) oder das KfW-Programm „Klimafreundlicher Neubau“ bleiben zulässig.",
+      "ersatz": "Das Gebäude entspricht den Anforderungen KfW-Effizienzhaus 40 (EH 40).",
+      "ausnahmen": []
+    }
+  },
+  "treffer": [
+    {
+      "regel": "nsm",
+      "text": "Gegründet 1988 mit 40 Plätzen.",
+      "erwartet": [
+        {
+          "fund": "1988",
+          "bedingung_fund": "40"
+        }
+      ]
+    },
+    {
+      "regel": "nsm",
+      "text": "Gegründet 1988. Heute 40 Plätze.",
+      "erwartet": []
+    },
+    {
+      "regel": "nsm",
+      "text": "Gegründet 1988 (z. B. in Dänemark) mit 40 Plätzen.",
+      "erwartet": [
+        {
+          "fund": "1988",
+          "bedingung_fund": "40"
+        }
+      ]
+    },
+    {
+      "regel": "nsm",
+      "text": "Gegründet 19880 mit 40 Plätzen.",
+      "erwartet": []
+    },
+    {
+      "regel": "nsm",
+      "text": "Nur 1988 erwähnt.",
+      "erwartet": []
+    },
+    {
+      "regel": "nz",
+      "text": "Das Haus ist klimafreundlich.",
+      "erwartet": [
+        {
+          "fund": "klimafreundlich",
+          "bedingung_fund": null
+        }
+      ]
+    },
+    {
+      "regel": "nz",
+      "text": "Das Haus ist klimafreundlich und erreicht EH 40.",
+      "erwartet": []
+    },
+    {
+      "regel": "nz",
+      "text": "Das ist klimafreundlich. Das Haus erreicht EH 40.",
+      "erwartet": [
+        {
+          "fund": "klimafreundlich",
+          "bedingung_fund": null
+        }
+      ]
+    },
+    {
+      "regel": "nz",
+      "text": "Gefördert über Klimafreundlicher Neubau.",
+      "erwartet": []
+    },
+    {
+      "regel": "nz",
+      "text": "Klimafreundliches Wohnen.",
+      "erwartet": []
+    },
+    {
+      "regel": "nz",
+      "text": "KLIMAFREUNDLICHE Bauweise ohne Beleg.",
+      "erwartet": [
+        {
+          "fund": "KLIMAFREUNDLICHE",
+          "bedingung_fund": null
+        }
+      ]
+    },
+    {
+      "regel": "eigenname_klima",
+      "text": "Das KfW-Programm Klimafreundlicher Neubau fördert den Bau.",
+      "erwartet": []
+    },
+    {
+      "regel": "eigenname_klima",
+      "text": "Das ist ein klimafreundlicher Neubau.",
+      "erwartet": [
+        {
+          "fund": "klimafreundlicher",
+          "bedingung_fund": null
+        }
+      ]
+    },
+    {
+      "regel": "eigenname_klima",
+      "text": "Ein klimafreundlicher Neubau mit EH 40.",
+      "erwartet": []
+    },
+    {
+      "regel": "eigenname_klima",
+      "text": "KLIMAFREUNDLICHE Bauweise.",
+      "erwartet": [
+        {
+          "fund": "KLIMAFREUNDLICHE",
+          "bedingung_fund": null
+        }
+      ]
+    },
+    {
+      "regel": "eigenname_nachhaltig",
+      "text": "Das Qualitätssiegel Nachhaltiges Gebäude liegt vor.",
+      "erwartet": []
+    },
+    {
+      "regel": "eigenname_nachhaltig",
+      "text": "Das DGNB-Siegel Nachhaltiges Bauen wurde vergeben.",
+      "erwartet": []
+    },
+    {
+      "regel": "eigenname_nachhaltig",
+      "text": "Unser nachhaltiges Gebäude steht in Gera.",
+      "erwartet": [
+        {
+          "fund": "nachhaltiges",
+          "bedingung_fund": null
+        }
+      ]
+    },
+    {
+      "regel": "eigenname_nachhaltig",
+      "text": "Unser nachhaltiges Gebäude erreicht DGNB Platin.",
+      "erwartet": []
+    }
+  ],
+  "meldungen": [
+    {
+      "regel": "nz",
+      "bedingung_fund": null,
+      "erwartet": "klimafreundlich: Nur mit Siegel und Gebäudebezug. Belegbar wäre: Das Gebäude entspricht EH 40."
+    },
+    {
+      "regel": "nsm",
+      "bedingung_fund": "40",
+      "erwartet": "Gründungsjahr und Plätze: Beide Angaben gelten, dürfen aber nicht in einem Satz stehen. (im selben Satz: 40)"
+    }
+  ]
+}
